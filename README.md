@@ -1,31 +1,64 @@
-# ⚡ gitpulse — Your Git Productivity Pulse
+# gitpulse — your repo's heartbeat 💓
 
-See your git productivity at a glance. Free. $5 one-time for Pro.
+A zero-dependency git productivity CLI. See who's shipping, how much, and how fast — right from your terminal.
+
+```
+┌─ gitpulse ──────────────────────────────────┐
+│ Repo: my-project
+│ Days: 30  │  Commits: 847  │  LOC: 12432
+│ Activity: ▁▂▃▅▇▆▄▃▅▇█▆▄▂▁▃▅▇▆▄▃▅▇█▆▄▂▁▃▅▇▆▄
+├─ Authors ───────────────────────────────────┤
+│  1. alice                 ████████████████████████████████████████ 312
+│  2. bob                   ██████████████████████ 187
+│  3. charlie               ██████████████ 121
+└──────────────────────────────────────────────┘
+💡 Upgrade to PRO for team stats + CSV export:
+   gitpulse --pro
+```
 
 ## Install
+
 ```bash
-curl -sSL https://raw.githubusercontent.com/milishiajay/gitpulse/main/install.sh | bash
+curl -o /usr/local/bin/gitpulse https://raw.githubusercontent.com/milishiajay/gitpulse/main/gitpulse.py
+chmod +x /usr/local/bin/gitpulse
 ```
 
-Or manually:
+Or just download and run:
+
 ```bash
-wget https://raw.githubusercontent.com/milishiajay/gitpulse/main/gitpulse.py
-chmod +x gitpulse.py
-./gitpulse.py
+python3 gitpulse.py --help
 ```
 
-## Free Features
-- 📊 Repo overview (commits, dirty trees, branch count)
-- 📈 Activity sparkline
-- 🔥 Top repos by commit volume
+## Usage
+
+```bash
+gitpulse                    # Stats for current repo
+gitpulse ~/my-project       # Stats for a specific repo
+gitpulse --days 90          # Last 90 days
+gitpulse --json             # Machine-readable output
+```
 
 ## Pro ($5 one-time)
-- 👥 Team dashboard
-- 📤 CSV/JSON export
-- 📧 Weekly email digest  
 
-**Pay with crypto:**
-- ETH/Arbitrum: `0xCCB45f967133BfA2a15300dFB9f11b838c717Aa7`
-- Solana: `5au1npXjnAJzAaUZPJjocmguvKfeQAqZDcj1L2uW8b1a`
+Unlock team summaries and CSV export forever:
 
-Include your email in the memo for access key.
+```bash
+gitpulse --pro              # Show wallet addresses
+```
+
+Send $5 (ETH/Arbitrum or Solana), then activate:
+
+```bash
+gitpulse --activate <tx-hash>
+```
+
+**Pro features:** Team breakdown (% per author), CSV export for spreadsheets.
+
+## Wallet Addresses
+
+- **ETH / Arbitrum:** `0xCCB45f967133BfA2a15300dFB9f11b838c717Aa7`
+- **Solana:** `5au1npXjnAJzAaUZPJjocmguvKfeQAqZDcj1L2uW8b1a`
+
+## License
+
+MIT — free tier forever. Pro is a one-time $5 upgrade.

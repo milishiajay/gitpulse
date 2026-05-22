@@ -1,77 +1,188 @@
 #!/usr/bin/env python3
-"""gitpulse — git productivity CLI. Free tier, $5 pro for team stats & export."""
-import subprocess, sys, os, re
+"""gitpulse — git productivity CLI. Free: basic stats. Pro: team + export."""
+import subprocess, sys, os, json
 from collections import defaultdict
+from datetime import datetime, timezone
 
-def run(cmd):
-    return subprocess.run(cmd, shell=True, capture_output=True, text=True)
+VERSION = "0.1.0"
+ETH_ADDR = "0xCCB45f967133BfA2a15300dFB9f11b838c717Aa7"
+SOL_ADDR = "5au1npXjnAJzAaUZPJjocmguvKfeQAqZDcj1L2uW8b1a"
 
-def get_repos():
-    repos = []
-    for base in [os.path.expanduser("~"), os.path.expanduser("~/projects"), os.path.expanduser("~/work")]:
-        if not os.path.exists(base): continue
-        for root, dirs, files in os.walk(base):
-            if '.git' in dirs:
-                repos.append(root)
-            if len(repos) > 30: break
-    return repos[:20]
+LICENSE_CHECK_FILE = os.path.expanduser("~/.gitpulse_pro")
 
-def repo_stats(repo_path):
+def is_pro():
+    return os.path.exists(LICENSE_CHECK_FILE)
+
+def run_git(cmd):
+    try:
+        return subprocess.check_output(cmd, shell=True, text=True, stderr=subprocess.DEVNULL).strip()
+    except subprocess.CalledProcessError:
+        return ""
+
+def commits_by_author(repo_path, days=30):
     os.chdir(repo_path)
-    stats = {"repo": os.path.basename(repo_path), "path": repo_path}
-    r = run("git rev-list --count HEAD 2>/dev/null")
-    stats["commits"] = int(r.stdout.strip()) if r.stdout.strip() else 0
-    r = run("git log -1 --format=%at 2>/dev/null")
-    stats["last_commit"] = "never" if not r.stdout.strip() else __import__('datetime').datetime.fromtimestamp(int(r.stdout.strip())).strftime("%Y-%m-%d")
-    r = run("git branch 2>/dev/null")
-    stats["branches"] = len([b for b in r.stdout.strip().split('\n') if b.strip()])
-    r = run("git status --porcelain 2>/dev/null")
-    stats["dirty"] = len([l for l in r.stdout.strip().split('\n') if l])
-    return stats
+    since = "--since='{} days ago'".format(days)
+    out = run_git("git log --format='%an' " + since)
+    if not out:
+        return {}
+    counts = defaultdict(int)
+    for line in out.splitlines():
+        counts[line] += 1
+    return dict(sorted(counts.items(), key=lambda x: -x[1]))
 
-def overall_stats(repos):
-    total = {"commits": 0, "repos": len(repos), "dirty": 0}
-    for r in repos:
-        s = repo_stats(r)
-        total["commits"] += s["commits"]
-        total["dirty"] += s["dirty"]
-    return total
+def commit_sparkline(repo_path, days=30):
+    os.chdir(repo_path)
+    since = '--since="{} days ago"'.format(days)
+    out = run_git("git log --format='%ad' --date=short " + since)
+    if not out:
+        return ""
+    daily = defaultdict(int)
+    for line in out.splitlines():
+        daily[line] += 1
+    chars = "\u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588"
+    max_v = max(daily.values()) if daily else 1
+    return "".join(chars[min(int(v/max_v*7), 7)] for v in daily.values())
 
-def ascii_chart(data, width=30):
-    if not data or max(data) == 0: return ""
-    chars = "▁▂▃▄▅▆▇█"
-    return ''.join(chars[min(int((v/max(data))*(len(chars)-1)), len(chars)-1)] for v in data)
+def loc_stats(repo_path):
+    os.chdir(repo_path)
+    out = run_git("git ls-files | xargs wc -l 2>/dev/null | tail -1")
+    return out.split()[0] if out else "N/A"
+
+def team_summary(repo_path, days=30):
+    """Pro feature: richer team stats."""
+    if not is_pro():
+        return None
+    os.chdir(repo_path)
+    since = "--since='{} days ago'".format(days)
+    out = run_git("git log --format='%an' " + since)
+    if not out:
+        return {}
+    lines = out.splitlines()
+    total = len(lines)
+    counts = defaultdict(int)
+    for author in lines:
+        counts[author] += 1
+    return {k: {"commits": v, "pct": round(v/total*100, 1)} for k, v in sorted(counts.items(), key=lambda x: -x[1])}
+
+def export_csv(commits, path):
+    if not is_pro():
+        return None
+    with open(path, 'w') as f:
+        f.write("author,commits\n")
+        for author, count in commits.items():
+            f.write(f"{author},{count}\n")
+    return path
 
 def main():
-    if len(sys.argv) > 1:
-        if sys.argv[1] == "--pro":
-            print("💰 gitpulse Pro — $5 (one-time, not subscription)")
-            print()
-            print("   Pay with crypto (pick one):")
-            print("   • ETH/Arbitrum: 0xCCB45f967133BfA2a15300dFB9f11b838c717Aa7")
-            print("   • Solana:        5au1npXjnAJzAaUZPJjocmguvKfeQAqZDcj1L2uW8b1a")
-            print()
-            print("   Include your email in the memo for your access key.")
-            print("   Unlocks: team dash, CSV export, weekly digest, priority support.")
-            return
-    
-    print("⚡ gitpulse — Your Git Productivity Pulse")
-    print("   gitpulse --pro to unlock team stats & export\n")
-    repos = get_repos()
-    if not repos:
-        print("No repos found. Run from a directory with git repos.")
+    args = sys.argv[1:]
+
+    if "--pro" in args:
+        print("\u2554" + "\u2550"*42 + "\u2557")
+        print("\u2551        gitpulse PRO \u2014 $5 one-time    \u2551")
+        print("\u255f" + "\u2550"*42 + "\u2562")
+        print("\u2551 ETH: " + ETH_ADDR + " \u2551")
+        print("\u2551 SOL: " + SOL_ADDR + "     \u2551")
+        print("\u255f" + "\u2550"*42 + "\u2562")
+        print("\u2551 After payment, run:                 \u2551")
+        print("\u2551   gitpulse --activate <tx-hash>      \u2551")
+        print("\u255a" + "\u2550"*42 + "\u255d")
         return
-    o = overall_stats(repos)
-    print(f"📊 {o['repos']} repos | {o['commits']} commits | {o['dirty']} dirty trees")
-    repo_data = [(repo_stats(r)["commits"], os.path.basename(r)) for r in repos]
-    repo_data.sort(reverse=True)
-    for commits, name in repo_data[:5]:
-        bar = "█" * min(commits // 50, 25) if commits > 0 else ""
-        print(f"   {name:<25} {commits:>5}  {bar}")
-    spark_data = [c for c, _ in repo_data[:10]]
-    if len(spark_data) < 2: spark_data = spark_data * 2
-    print(f"\n📈 Activity: {ascii_chart(spark_data)}")
-    print(f"\n💎 gitpulse --pro  |  $5 one-time  |  crypto accepted")
+
+    if "--help" in args or "-h" in args:
+        print("gitpulse v{} \u2014 your repo's heartbeat".format(VERSION))
+        print("")
+        print("USAGE: gitpulse [OPTIONS] [REPO_PATH]")
+        print("  (default: current directory)")
+        print("")
+        print("OPTIONS:")
+        print("  --help, -h      This message")
+        print("  --pro            Show pro upgrade info")
+        print("  --activate TX    Activate pro license")
+        print("  --days N         Days of history (default 30)")
+        print("  --csv FILE       Export to CSV (pro only)")
+        print("  --json           Machine-readable output")
+        print("  --version        Show version")
+        if is_pro():
+            print("")
+            print("\u2705 PRO license active!")
+        return
+
+    if "--version" in args:
+        print("gitpulse v" + VERSION)
+        return
+
+    if "--activate" in args:
+        idx = args.index("--activate")
+        if idx + 1 < len(args):
+            tx = args[idx + 1]
+            os.makedirs(os.path.dirname(LICENSE_CHECK_FILE), exist_ok=True)
+            with open(LICENSE_CHECK_FILE, 'w') as f:
+                f.write("activated {}\ntx: {}".format(datetime.now(timezone.utc).isoformat(), tx))
+            print("\u2705 gitpulse PRO activated! Thanks for your support.")
+        else:
+            print("Usage: gitpulse --activate <tx-hash>")
+        return
+
+    repo = "."
+    for a in args:
+        if not a.startswith("-") and os.path.isdir(a):
+            repo = a
+            break
+
+    days = 30
+    if "--days" in args:
+        idx = args.index("--days")
+        if idx + 1 < len(args):
+            days = int(args[idx + 1])
+
+    if not os.path.exists(os.path.join(repo, ".git")):
+        print("\u274c Not a git repository.")
+        sys.exit(1)
+
+    commits = commits_by_author(repo, days)
+    total = sum(commits.values())
+    loc = loc_stats(repo)
+    spark = commit_sparkline(repo, days)
+
+    if "--csv" in args:
+        if not is_pro():
+            print("\u274c CSV export requires PRO. Run: gitpulse --pro")
+            sys.exit(1)
+        idx = args.index("--csv")
+        path = args[idx + 1] if idx + 1 < len(args) else "gitpulse_export.csv"
+        export_csv(commits, path)
+        print("\u2705 Exported to " + path)
+        return
+
+    if "--json" in args:
+        out = {
+            "repo": os.path.abspath(repo),
+            "days": days,
+            "total_commits": total,
+            "lines_of_code": loc,
+            "authors": len(commits),
+            "pro": is_pro(),
+            "commits": commits
+        }
+        if is_pro():
+            out["team"] = team_summary(repo, days)
+        print(json.dumps(out, indent=2))
+        return
+
+    # Pretty output
+    print("\u250c\u2500 gitpulse \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510")
+    print("\u2502 Repo: {}".format(os.path.basename(os.path.abspath(repo))))
+    print("\u2502 Days: {}  \u2502  Commits: {}  \u2502  LOC: {}".format(days, total, loc))
+    print("\u2502 Activity: {}".format(spark))
+    print("\u250c\u2500 Authors \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510")
+    for i, (author, count) in enumerate(commits.items()):
+        bar = "\u2588" * min(count, 40)
+        print("\u2502 {:>2}. {:<20} {} {}".format(i+1, author, bar, count))
+    print("\u2514" + "\u2500"*42 + "\u2518")
+
+    if not is_pro():
+        print("\n\U0001f4a1 Upgrade to PRO for team stats + CSV export:")
+        print("   gitpulse --pro")
 
 if __name__ == "__main__":
     main()
